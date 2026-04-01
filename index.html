@@ -12,8 +12,18 @@
         
         /* Cabeçalho */
         .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid var(--accent); padding-bottom: 10px; }
-        input#titulo { background: transparent; border: none; color: var(--accent); font-size: 28px; font-weight: bold; outline: none; width: 70%; }
+        .header-left { display: flex; flex-direction: column; width: 60%; }
+        .header-right { display: flex; align-items: center; gap: 15px; }
+
+        input#titulo { background: transparent; border: none; color: var(--accent); font-size: 28px; font-weight: bold; outline: none; width: 100%; }
         .stats { font-size: 12px; color: #888; }
+
+        /* Botão Exportar */
+        .btn-export { 
+            background: var(--accent); border: none; color: white; padding: 8px 16px; 
+            border-radius: 6px; cursor: pointer; font-weight: bold; transition: 0.3s;
+        }
+        .btn-export:hover { background: #e67e22; transform: scale(1.05); }
 
         /* Áreas de Texto */
         .editor-box { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; flex-grow: 1; min-height: 0; }
@@ -38,6 +48,14 @@
         
         h2.label { font-size: 12px; text-transform: uppercase; color: var(--accent); margin: 5px 0; letter-spacing: 2px; }
 
+        /* MODAL */
+        #modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); z-index: 1000; justify-content: center; align-items: center; }
+        .modal-content { background: #222; padding: 25px; border-radius: 15px; width: 85%; max-height: 80%; display: flex; flex-direction: column; gap: 15px; border: 1px solid var(--accent); }
+        #codigoFinal { background: #000; color: #0f0; padding: 15px; overflow: auto; border-radius: 8px; font-family: monospace; font-size: 13px; flex-grow: 1; border: 1px solid #444; }
+        .modal-btns { display: flex; gap: 10px; }
+        .btn-copy { background: #2ecc71; color: white; border: none; padding: 10px 20px; border-radius: 5px; cursor: pointer; font-weight: bold; }
+        .btn-close { background: #e74c3c; color: white; border: none; padding: 10px 20px; border-radius: 5px; cursor: pointer; font-weight: bold; }
+
         @media (max-width: 768px) { .editor-box { grid-template-columns: 1fr; } }
     </style>
 </head>
@@ -45,24 +63,34 @@
 
 <div class="container">
     <div class="header">
-        <input type="text" id="titulo" placeholder="Título da Nota..." autocomplete="off">
-        <div class="stats">Palavras: <span id="wordCount">0</span> | <span id="status">Salvo localmente</span></div>
+        <div class="header-left">
+            <input type="text" id="titulo" placeholder="Título da Nota..." autocomplete="off">
+            <div class="stats">Palavras: <span id="wordCount">0</span> | <span id="status">Salvo localmente</span></div>
+        </div>
+        <div class="header-right">
+            <button class="btn-export" onclick="exportarHTML()">GERAR HTML</button>
+        </div>
     </div>
     
     <div class="editor-box">
         <div>
             <h2 class="label">Markdown Editor</h2>
-            <textarea id="editor" placeholder="Escreva algo... 
-# Título 1
-## Título 2
-**Negrito** | *Itálico* | __Sublinhar__
-- Item de lista
-`código`
-((/vermelho\ texto colorido\))"></textarea>
+            <textarea id="editor" placeholder="Escreva algo..."></textarea>
         </div>
         <div>
             <h2 class="label">Visualização</h2>
             <div id="preview"></div>
+        </div>
+    </div>
+</div>
+
+<div id="modal">
+    <div class="modal-content">
+        <h2 style="margin: 0; color: var(--accent);">Código HTML Exportado</h2>
+        <pre id="codigoFinal"></pre>
+        <div class="modal-btns">
+            <button class="btn-copy" onclick="copiarCodigo()">COPIAR</button>
+            <button class="btn-close" onclick="fecharModal()">FECHAR</button>
         </div>
     </div>
 </div>
@@ -73,6 +101,8 @@
     const tituloInput = document.getElementById('titulo');
     const wordCount = document.getElementById('wordCount');
     const status = document.getElementById('status');
+    const modal = document.getElementById('modal');
+    const codigoFinal = document.getElementById('codigoFinal');
 
     const corMapa = {
         "vermelho": "red", "azul": "blue", "verde": "#2ecc71", "amarelo": "#f1c40f",
@@ -82,59 +112,68 @@
 
     const parseMotor = (input) => {
         let html = input;
-
-        // 1. Bloco de Código (```texto```)
         html = html.replace(/```([\s\S]*?)```/g, '<div class="code-block">$1</div>');
-
-        // 2. Código simples (`texto`)
         html = html.replace(/`(.*?)`/g, '<code>$1</code>');
-
-        // 3. Títulos (# e ##)
         html = html.replace(/^# (.*$)/gim, '<h1>$1</h1>');
         html = html.replace(/^## (.*$)/gim, '<h2>$1</h2>');
-
-        // 4. Listas (- item)
         html = html.replace(/^\- (.*$)/gim, '<ul><li>$1</li></ul>');
-        html = html.replace(/<\/ul>\s*<ul>/g, ''); // Corrige espaço entre itens da lista
-
-        // 5. Estilos de texto
+        html = html.replace(/<\/ul>\s*<ul>/g, '');
         html = html.replace(/\*\*(.*?)\*\*/g, '<b>$1</b>');
         html = html.replace(/\*(.*?)\*/g, '<i>$1</i>');
         html = html.replace(/__(.*?)__/g, '<u>$1</u>');
-
-        // 6. Motor de Cores Customizado ((/cor\ texto\))
         html = html.replace(/\(\(\/(.*?)\\(.*?)\\\)\)/g, (match, p1, p2) => {
             const corD = p1.trim().toLowerCase();
             const corF = corMapa[corD] || corD;
             return `<span style="color: ${corF}">${p2}</span>`;
         });
-
-        // 7. Quebra de linha
         html = html.replace(/\n/g, '<br>');
-
         return html;
     };
 
     const updateAll = () => {
         const text = editor.value;
         const titulo = tituloInput.value;
-        
-        // Renderiza
         preview.innerHTML = parseMotor(text);
-
-        // Contador de palavras
         const words = text.trim() ? text.trim().split(/\s+/).length : 0;
         wordCount.innerText = words;
-
-        // Auto-save no LocalStorage
         localStorage.setItem('ghost_note_content', text);
         localStorage.setItem('ghost_note_title', titulo);
-        
         status.innerText = "Alterações salvas";
         setTimeout(() => { status.innerText = "Salvo localmente"; }, 2000);
     };
 
-    // Carregar dados salvos ao abrir
+    // FUNÇÕES DE EXPORTAÇÃO
+    function exportarHTML() {
+        const titulo = tituloInput.value || "Nota Ghost";
+        const bodyContent = preview.innerHTML;
+        const htmlFull = `<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <title>${titulo}</title>
+    <style>
+        body { font-family: sans-serif; padding: 30px; line-height: 1.6; color: #1a1a1a; }
+        h1 { border-bottom: 2px solid #eee; padding-bottom: 10px; }
+        .code-block { background: #2d2d2d; color: #f8f8f2; padding: 15px; border-radius: 8px; font-family: monospace; }
+        code { background: #f0f0f0; padding: 2px 5px; border-radius: 4px; color: #d63384; }
+    </style>
+</head>
+<body>
+    ${bodyContent}
+</body>
+</html>`;
+        codigoFinal.innerText = htmlFull;
+        modal.style.display = 'flex';
+    }
+
+    function fecharModal() { modal.style.display = 'none'; }
+
+    function copiarCodigo() {
+        navigator.clipboard.writeText(codigoFinal.innerText).then(() => {
+            alert("Código copiado!");
+        });
+    }
+
     window.onload = () => {
         if(localStorage.getItem('ghost_note_content')) {
             editor.value = localStorage.getItem('ghost_note_content');
